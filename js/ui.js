@@ -294,6 +294,11 @@ SS.ui = (function () {
       onHighlight(item, state, context) {
         if (!context || state.suspended) return;
         index = item ? item.nativeIndex : -1;
+        if (screen === 'graphicsFailure') {
+          items.forEach((it, i) => it.el.classList.toggle('focused', i === index));
+          if (item) item.element.scrollIntoView({ block: 'nearest' });
+          return;
+        }
         showFocus();
         $('scanFrame').classList.toggle('paused', !!(item && state.braked));
         const id = item ? item.id : null;
@@ -303,7 +308,7 @@ SS.ui = (function () {
       onSelect(item) {
         const it = items[item.nativeIndex];
         if (!selectable(it)) { SS.audio.menu('blocked'); return; }
-        SS.audio.menu('select');
+        if (screen !== 'graphicsFailure') SS.audio.menu('select');
         if (typeof it.action === 'function') it.action();
       },
     });
@@ -341,7 +346,7 @@ SS.ui = (function () {
   const norm = c => (c === 'NumpadEnter' ? 'Enter' : c);
 
   function clearBack() { clearTimeout(backHold); backHold = null; clearInterval(backRepeat); backRepeat = null; didBack = false; }
-  function clearPauseWatch() { clearInterval(pauseWatch); pauseWatch = null; pauseTicks = 0; if (SS.hud) SS.hud.ring(0); }
+  function clearPauseWatch() { clearInterval(pauseWatch); pauseWatch = null; pauseTicks = 0; if (SS.hud && screen !== 'graphicsFailure') SS.hud.ring(0); }
   function clearKeys() {
     down.Space = down.Enter = false; braking = false;
     clearBack(); clearPauseWatch();
@@ -712,20 +717,61 @@ SS.ui = (function () {
   };
 
   /* ══ boot ═══════════════════════════════════════════════════════════════ */
-  function init() {
-    hubGraphics.subscribe(() => { if (screen === 'settings') refresh(); });
-    buildDom();
-    initChoice();
+  function bindSwitches() {
+    if (!choice) initChoice();
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
     document.addEventListener('narbe-input-cancelled', onBlur);
+  }
+
+  // A renderer can fail before the HUD, audio or normal menu exists. Keep the
+  // same choice scanner and release handling, including Auto Scan and parking.
+  function showGraphicsFailure() {
+    const host = $('loading'), title = document.createElement('h1');
+    const status = document.createElement('div'), hint = document.createElement('div');
+    const initialized = !!choice;
+    ctx = 'card'; screen = 'graphicsFailure'; index = -1;
+    clearKeys();
+    if (initialized) {
+      choice.cancelInput();
+      SS.audio.stopAll();
+      SS.broadcast.hush();
+    }
+    bindSwitches();
+    title.textContent = 'The game needs a restart';
+    hint.id = 'recoveryHint';
+    hint.innerHTML = defaultHint();
+    host.replaceChildren(title, status);
+    host.style.display = 'flex';
+    items = [
+      { id: 'back', label: 'Back to Hub', action: leave },
+      { id: 'restart', label: 'Restart game', action: () => location.reload() }
+    ];
+    items.forEach(it => {
+      const b = it.el = document.createElement('button');
+      b.type = 'button'; b.textContent = it.label; b.onclick = it.action;
+      host.append(b);
+    });
+    host.append(hint);
+    if (choice) {
+      const buttons = items.map((it, nativeIndex) => ({ id: it.id, label: () => it.label, element: it.el, nativeIndex }));
+      choice.sync({ key: 'graphicsFailure', items: buttons, statusHost: status }, { fresh: true });
+      announceOpen('The game needs a restart. Choose Back to Hub or Restart game.');
+    }
+  }
+
+  function init() {
+    hubGraphics.subscribe(() => { if (screen === 'settings') refresh(); });
+    buildDom();
+    bindSwitches();
     const s = U.sm();
     // A scan setting changed (here, in the hub, or another tab). The scanner follows on its
     // own; the hint and an open Settings card show the new values, highlight kept.
     if (s && s.subscribe) s.subscribe(() => {
       if (ctx !== 'card') return;
-      if (screen === 'settings') refresh(); else $('hint').innerHTML = meta.hint || defaultHint();
+      if (screen === 'graphicsFailure') $('recoveryHint').innerHTML = defaultHint();
+      else if (screen === 'settings') refresh(); else $('hint').innerHTML = meta.hint || defaultHint();
     });
     SS.save.settings.onChange(k => { if (k === 'uiSize' || k === '*') applySize(); if (k === 'motion' || k === '*') applyMotion(); if (k === 'theme' || k === '*') { SS.theme.apply(); refitSoon(); } });
     applySize(); applyMotion();
@@ -740,7 +786,7 @@ SS.ui = (function () {
   function applySize() { document.documentElement.style.setProperty('--ui', setting('uiSize') || 1); refitSoon(); }
 
   return {
-    init, setScreen, openWorld, closeWorld, worldHead, goLive, openPause, resumeFromCard, goToHub,
+    init, showGraphicsFailure, setScreen, openWorld, closeWorld, worldHead, goLive, openPause, resumeFromCard, goToHub,
     context: () => ctx,
     get screen() { return screen; },
     /** For the browser checks, which cannot see focus state from the DOM. */

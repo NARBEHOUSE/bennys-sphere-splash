@@ -42,17 +42,13 @@ SS.main = (function () {
       }
     } else good = 0;
   }
+  let failedGraphics = false;
   function fail(err) {
+    if (failedGraphics) return;
+    failedGraphics = true;
     console.error("Benny's Sphere Splash:", err && err.stack || err);
     running = false;
-    const el = document.getElementById('loading');
-    if (!el) return;
-    el.replaceChildren(); el.style.display = 'flex';
-    const h = document.createElement('h1'); h.textContent = 'The game needs a restart';
-    const b = document.createElement('button'); b.textContent = 'Restart game'; b.onclick = () => location.reload();
-    el.append(h, b);
-    window.addEventListener('keyup', e => { if (['Enter', 'NumpadEnter', 'Space'].includes(e.code)) location.reload(); }, true);
-    if (window.NarbeVoiceManager) NarbeVoiceManager.speak('The game needs a restart. Press Enter or Space to restart.');
+    SS.ui.showGraphicsFailure();
   }
   function loop(now) {
     requestAnimationFrame(loop); if (!running) return;
@@ -95,6 +91,7 @@ SS.main = (function () {
       init();
       SS.theme.apply();                      // the colour profile, before anything is painted
       await SS.models.load();
+      if (failedGraphics) return; // Context lost while loading. Keep the exit available.
       SS.world.build(scene, SS.save.lastArena());
       SS.worldui.init(camera);
       SS.director.init(camera);
