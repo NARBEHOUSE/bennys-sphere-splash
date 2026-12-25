@@ -335,9 +335,10 @@ SS.ui = (function () {
 
   function defaultHint() {
     const touch = (() => { try { return matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (e) { return false; } })();
-    const brake = isAuto() && U.sm().getSettings().spaceBrake;
-    const keys = isAuto() ? '<kbd>Enter</kbd> picks the highlighted item' + (brake ? ' · <kbd>Space</kbd> pauses the scan' : '')
-      : 'Tap <kbd>Space</kbd> = next · hold <kbd>Space</kbd> = back · <kbd>Enter</kbd> = choose';
+    const h = window.NarbeSwitchInput.hints();
+    const scan = '<kbd>' + h.scan + '</kbd>', select = '<kbd>' + h.select + '</kbd>';
+    const keys = h.auto ? select + ' picks the highlighted item' + (h.brake ? ' · ' + scan + ' pauses the scan' : '')
+      : 'Tap ' + scan + ' = next' + (h.reverse ? ' · hold ' + scan + ' = back' : '') + ' · ' + select + ' = choose';
     return (touch ? 'Tap an item to pick it · ' : '') + keys;
   }
 
@@ -414,8 +415,14 @@ SS.ui = (function () {
   function onBlur() { clearKeys(); ignore.Space = ignore.Enter = false; if (choice) choice.cancelInput(); }
 
   /* ══ match lifecycle hooks (called by SS.game) ═════════════════════════ */
+  let liveTurn = 0;
+  window.NarbeSwitchInput?.registerLiveAction?.(
+    () => ctx === 'live' ? liveTurn : null,
+    () => G().openHuddle()
+  );
   function goLive() {
     closeCard(); closeWorld();
+    liveTurn++;
     ctx = 'live';
     swallowHeld();
     showChrome();
@@ -634,10 +641,10 @@ SS.ui = (function () {
           '<p>Every choice shows its chances in words: <b>Good chance</b>, <b>Fair</b> or <b>Risky</b>.</p>' +
           '<p>To pass, choose Pass, then pick the teammate. <b>Tech</b> moves are special shots, passes and dribbles that cost energy.</p>' +
           '<p>When they have the ball, choose how to defend: <b>Tackle</b> to win it, or <b>Block</b> to stand in the way of passes and shots.</p>' },
-        { e: '🎮', t: 'Controls', s: '<p>Tap <b>Space</b> to move, <b>hold Space</b> to go backwards, and press <b>Enter</b> to choose.</p>' +
+        { e: '🎮', t: 'Controls', s: '<p>' + window.NarbeSwitchInput.menuHint() + '</p>' +
           '<p>While the ball is moving, press either switch for the <b>Huddle</b>: change formation, or call a pass or shot right now.</p>' +
           '<p>After a goal you see it again in slow motion. Press either switch to skip the <b>replay</b>.</p>' +
-          '<p>To pause, <b>hold Enter</b>, or press the <b>Pause</b> button.</p>' },
+          '<p>Choose <b>Pause</b> to stop play.' + (window.NarbeSwitchInput.tapEnabled() ? '' : ' You can also hold <b>' + window.NarbeSwitchInput.label('select') + '</b> to pause.') + '</p>' },
         { e: '🌊', t: 'Credits', s: '<p>Created by Bryan R. (Ben’s other big brother), working in collaboration with NARBE LLC.</p>' },
       ];
       const pg = pages[page];
@@ -694,8 +701,8 @@ SS.ui = (function () {
         { icon: '🔍', label: 'Text Size', value: Math.round(ui * 100) + '%', speech: 'Text size, ' + Math.round(ui * 100) + ' percent',
           action: () => { const n = cycle([1, 1.25, 1.5, 1.75, 2], ui); set('uiSize', n, 'Text size, ' + Math.round(n * 100) + ' percent'); } },
         { icon: '🔁', label: 'Auto Scan', value: auto ? 'On — One Switch' : 'Off — Two Switches',
-          speech: auto ? 'Auto Scan on. One switch: Enter chooses.' : 'Auto Scan off. Two switches: Space moves, Enter chooses.',
-          action: () => { if (!s) return; s.toggleAutoScan(); refresh(); U.speak(s.getSettings().autoScan ? 'Auto scan on. One switch. Enter chooses.' : 'Auto scan off. Two switches. Space moves, Enter chooses.'); } },
+          speech: window.NarbeSwitchInput.autoHint(auto),
+          action: () => { if (!s) return; s.toggleAutoScan(); refresh(); U.speak(window.NarbeSwitchInput.autoHint()); } },
         { icon: '⏲️', label: 'Scan Speed', value: (speed / 1000) + 's', speech: 'Scan speed, ' + (speed / 1000) + ' seconds',
           action: () => { if (s) { s.cycleScanSpeed(); refresh(); U.speak('Scan speed ' + (s.getScanInterval() / 1000) + ' seconds'); } } },
         { icon: '🔊', label: 'Sound Effects', value: sfx ? 'On' : 'Off', speech: 'Sound effects, ' + (sfx ? 'On' : 'Off'),
